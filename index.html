@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rust + WASM CSV 性能对比 | CSV Parser Benchmark</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+      :root {
+        --bg-primary: #0f172a;
+        --bg-secondary: #1e293b;
+        --bg-tertiary: #334155;
+        --text-primary: #f8fafc;
+        --text-secondary: #94a3b8;
+        --text-muted: #64748b;
+        --accent-rust: #DEA584;
+        --accent-js: #F7DF1E;
+        --accent-blue: #3b82f6;
+        --accent-green: #22c55e;
+        --accent-red: #ef4444;
+        --border-color: #475569;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        min-height: 100vh;
+        line-height: 1.6;
+      }
+
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 2rem;
+      }
+
+      /* Header */
+      header {
+        text-align: center;
+        padding: 3rem 0;
+        border-bottom: 1px solid var(--border-color);
+        margin-bottom: 2rem;
+      }
+
+      .logo {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        margin-bottom: 1rem;
+      }
+
+      .logo-icon {
+        font-size: 2.5rem;
+      }
+
+      h1 {
+        font-size: 2.5rem;
+        font-weight: 700;
+        background: linear-gradient(135deg, var(--accent-rust), var(--accent-js));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      .subtitle {
+        color: var(--text-secondary);
+        font-size: 1.1rem;
+        margin-top: 0.5rem;
+      }
+
+      /* Control Panel */
+      .control-panel {
+        background: var(--bg-secondary);
+        border-radius: 16px;
+        padding: 2rem;
+        margin-bottom: 2rem;
+        border: 1px solid var(--border-color);
+      }
+
+      .control-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5rem;
+        align-items: flex-end;
+      }
+
+      .input-group {
+        flex: 1;
+        min-width: 200px;
+      }
+
+      label {
+        display: block;
+        color: var(--text-secondary);
+        font-size: 0.875rem;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+      }
+
+      select, input[type="file"] {
+        width: 100%;
+        padding: 0.75rem 1rem;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        color: var(--text-primary);
+        font-size: 1rem;
+        font-family: inherit;
+      }
+
+      select:focus, input:focus {
+        outline: none;
+        border-color: var(--accent-blue);
+      }
+
+      .file-input-wrapper {
+        position: relative;
+      }
+
+      .file-input-wrapper input[type="file"] {
+        position: absolute;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+      }
+
+      .file-input-display {
+        padding: 0.75rem 1rem;
+        background: var(--bg-tertiary);
+        border: 1px dashed var(--border-color);
+        border-radius: 8px;
+        text-align: center;
+        color: var(--text-muted);
+        transition: all 0.2s;
+      }
+
+      .file-input-wrapper:hover .file-input-display {
+        border-color: var(--accent-blue);
+        color: var(--text-secondary);
+      }
+
+      .btn {
+        padding: 0.75rem 2rem;
+        border: none;
+        border-radius: 8px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-family: inherit;
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, var(--accent-rust), #c9734d);
+        color: var(--bg-primary);
+      }
+
+      .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 20px rgba(222, 165, 132, 0.3);
+      }
+
+      .btn-primary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      /* Results Section */
+      .results-section {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2rem;
+        margin-bottom: 2rem;
+      }
+
+      @media (max-width: 768px) {
+        .results-section {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .result-card {
+        background: var(--bg-secondary);
+        border-radius: 16px;
+        padding: 2rem;
+        border: 1px solid var(--border-color);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .result-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+      }
+
+      .result-card.js::before {
+        background: var(--accent-js);
+      }
+
+      .result-card.wasm::before {
+        background: var(--accent-rust);
+      }
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+
+      .card-icon {
+        font-size: 2rem;
+      }
+
+      .card-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+
+      .card-subtitle {
+        font-size: 0.875rem;
+        color: var(--text-muted);
+      }
+
+      .time-display {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 3rem;
+        font-weight: 700;
+        margin: 1rem 0;
+      }
+
+      .result-card.js .time-display {
+        color: var(--accent-js);
+      }
+
+      .result-card.wasm .time-display {
+        color: var(--accent-rust);
+      }
+
+      .time-unit {
+        font-size: 1rem;
+        color: var(--text-muted);
+        margin-left: 0.5rem;
+      }
+
+      .stat-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.75rem 0;
+        border-bottom: 1px solid var(--border-color);
+      }
+
+      .stat-row:last-child {
+        border-bottom: none;
+      }
+
+      .stat-label {
+        color: var(--text-secondary);
+      }
+
+      .stat-value {
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 500;
+      }
+
+      /* Comparison Section */
+      .comparison-section {
+        background: var(--bg-secondary);
+        border-radius: 16px;
+        padding: 2rem;
+        border: 1px solid var(--border-color);
+        margin-bottom: 2rem;
+      }
+
+      .comparison-header {
+        text-align: center;
+        margin-bottom: 2rem;
+      }
+
+      .comparison-title {
+        font-size: 1.5rem;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+      }
+
+      .speedup-badge {
+        display: inline-block;
+        background: linear-gradient(135deg, var(--accent-green), #16a34a);
+        color: white;
+        padding: 0.5rem 1.5rem;
+        border-radius: 50px;
+        font-size: 1.25rem;
+        font-weight: 700;
+      }
+
+      .bar-chart {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      .bar-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+
+      .bar-label {
+        width: 80px;
+        font-weight: 500;
+      }
+
+      .bar-container {
+        flex: 1;
+        height: 40px;
+        background: var(--bg-tertiary);
+        border-radius: 8px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .bar {
+        height: 100%;
+        border-radius: 8px;
+        transition: width 0.5s ease-out;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding-right: 1rem;
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 500;
+      }
+
+      .bar.js-bar {
+        background: linear-gradient(90deg, var(--accent-js), #e6c200);
+        color: var(--bg-primary);
+      }
+
+      .bar.wasm-bar {
+        background: linear-gradient(90deg, var(--accent-rust), #c9734d);
+      }
+
+      /* Loading State */
+      .loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        color: var(--text-secondary);
+      }
+
+      .spinner {
+        width: 20px;
+        height: 20px;
+        border: 2px solid var(--border-color);
+        border-top-color: var(--accent-blue);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+
+      /* Info Section */
+      .info-section {
+        background: var(--bg-secondary);
+        border-radius: 16px;
+        padding: 2rem;
+        border: 1px solid var(--border-color);
+      }
+
+      .info-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin-bottom: 1rem;
+        color: var(--text-primary);
+      }
+
+      .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1.5rem;
+      }
+
+      .info-card {
+        background: var(--bg-tertiary);
+        padding: 1.5rem;
+        border-radius: 12px;
+      }
+
+      .info-card h3 {
+        font-size: 1rem;
+        margin-bottom: 0.75rem;
+        color: var(--accent-blue);
+      }
+
+      .info-card p {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+      }
+
+      code {
+        background: var(--bg-primary);
+        padding: 0.2rem 0.4rem;
+        border-radius: 4px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.85rem;
+      }
+
+      /* Footer */
+      footer {
+        text-align: center;
+        padding: 2rem;
+        color: var(--text-muted);
+        font-size: 0.875rem;
+      }
+
+      footer a {
+        color: var(--accent-blue);
+        text-decoration: none;
+      }
+
+      footer a:hover {
+        text-decoration: underline;
+      }
+
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div class="logo">
+          <span class="logo-icon">⚡</span>
+          <h1>Rust + WASM CSV Benchmark</h1>
+        </div>
+        <p class="subtitle">前端 JavaScript vs Rust WebAssembly CSV 解析性能对比</p>
+      </header>
+
+      <section class="control-panel">
+        <div class="control-group">
+          <div class="input-group">
+            <label>数据来源</label>
+            <select id="dataSource">
+              <option value="generate">生成测试数据</option>
+              <option value="upload">上传 CSV 文件</option>
+            </select>
+          </div>
+          
+          <div class="input-group" id="rowCountGroup">
+            <label>数据行数</label>
+            <select id="rowCount">
+              <option value="1000">1,000 行</option>
+              <option value="10000">10,000 行</option>
+              <option value="50000" selected>50,000 行</option>
+              <option value="100000">100,000 行</option>
+              <option value="500000">500,000 行</option>
+            </select>
+          </div>
+
+          <div class="input-group" id="fileGroup" style="display: none;">
+            <label>上传 CSV 文件</label>
+            <div class="file-input-wrapper">
+              <input type="file" id="fileInput" accept=".csv">
+              <div class="file-input-display" id="fileDisplay">
+                📁 点击选择文件 或 拖拽到此处
+              </div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary" id="runBtn">
+            🚀 开始测试
+          </button>
+        </div>
+      </section>
+
+      <section class="results-section">
+        <div class="result-card js">
+          <div class="card-header">
+            <span class="card-icon">📜</span>
+            <div>
+              <div class="card-title">JavaScript 原生</div>
+              <div class="card-subtitle">浏览器原生 CSV 解析</div>
+            </div>
+          </div>
+          <div class="time-display" id="jsTime">--<span class="time-unit">ms</span></div>
+          <div class="stat-row">
+            <span class="stat-label">解析行数</span>
+            <span class="stat-value" id="jsRows">--</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">数据大小</span>
+            <span class="stat-value" id="jsSize">--</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">计算结果</span>
+            <span class="stat-value" id="jsSum">--</span>
+          </div>
+        </div>
+
+        <div class="result-card wasm">
+          <div class="card-header">
+            <span class="card-icon">🦀</span>
+            <div>
+              <div class="card-title">Rust + WASM</div>
+              <div class="card-subtitle">编译型高性能解析</div>
+            </div>
+          </div>
+          <div class="time-display" id="wasmTime">--<span class="time-unit">ms</span></div>
+          <div class="stat-row">
+            <span class="stat-label">解析行数</span>
+            <span class="stat-value" id="wasmRows">--</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">数据大小</span>
+            <span class="stat-value" id="wasmSize">--</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">计算结果</span>
+            <span class="stat-value" id="wasmSum">--</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="comparison-section">
+        <div class="comparison-header">
+          <h2 class="comparison-title">性能对比</h2>
+          <div class="speedup-badge" id="speedupBadge">
+            🚀 WASM 速度提升: --
+          </div>
+        </div>
+        <div class="bar-chart">
+          <div class="bar-item">
+            <span class="bar-label">JavaScript</span>
+            <div class="bar-container">
+              <div class="bar js-bar" id="jsBar" style="width: 0%">0ms</div>
+            </div>
+          </div>
+          <div class="bar-item">
+            <span class="bar-label">WASM</span>
+            <div class="bar-container">
+              <div class="bar wasm-bar" id="wasmBar" style="width: 0%">0ms</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="info-section">
+        <h2 class="info-title">💡 技术科普</h2>
+        <div class="info-grid">
+          <div class="info-card">
+            <h3>什么是 WebAssembly?</h3>
+            <p>WebAssembly (WASM) 是一种可移植的低级二进制指令格式，可以 C/C++/Rust 等语言编译后在浏览器中高效运行。</p>
+          </div>
+          <div class="info-card">
+            <h3>为什么选择 Rust?</h3>
+            <p>Rust 具有零成本抽象和所有权系统，可在编译时保证内存安全，执行效率接近 C/C++，是编译 WASM 的首选语言。</p>
+          </div>
+          <div class="info-card">
+            <h3>适用场景</h3>
+            <p>适合计算密集型任务：图像处理、CSV 解析、加密解密、3D 渲染等，可以显著提升前端性能。</p>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <p>Built with 💙 by <a href="https://github.com/luckyfif" target="_blank">Luckyfif</a></p>
+        <p>Rust + WASM CSV Performance Benchmark</p>
+      </footer>
+    </div>
+
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

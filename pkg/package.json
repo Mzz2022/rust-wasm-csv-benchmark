@@ -1,0 +1,15 @@
+{
+  "name": "csv-parser",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "csv_parser_bg.wasm",
+    "csv_parser.js",
+    "csv_parser.d.ts"
+  ],
+  "main": "csv_parser.js",
+  "types": "csv_parser.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
